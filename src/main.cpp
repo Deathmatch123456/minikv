@@ -1,8 +1,10 @@
 #include "minikv/parser.hpp"
+#include "minikv/persistence.hpp"
 #include "minikv/storage.hpp"
 
 #include <algorithm>
 #include <charconv>
+#include <chrono>
 #include <iostream>
 #include <string>
 
@@ -30,6 +32,32 @@ void print_usage(const std::string& command) {
 
 int main() {
     minikv::Storage storage;
+    minikv::Persistence persistence("minikv.aof");
+    try {
+        for (const auto& command : persistence.replay()) {
+            if (command.size() == 3 && command[0] == "SET") {
+                storage.set(command[1], command[2]);
+            } else if (command.size() == 4 && command[0] == "SET_AT") {
+                std::int64_t milliseconds = 0;
+                if (!parse_positive_seconds(command[3], milliseconds) && command[3] != "0") {
+                    throw std::runtime_error("invalid expiry record in append-only log");
+                }
+                storage.set_expires_at(
+                    command[1], command[2],
+                    std::chrono::system_clock::time_point(std::chrono::milliseconds(milliseconds)));
+            } else if (command.size() == 2 && command[0] == "DEL") {
+                storage.del(command[1]);
+            } else if (command.size() == 2 && command[0] == "PERSIST") {
+                storage.persist(command[1]);
+            } else {
+                throw std::runtime_error("unsupported command in append-only log");
+            }
+        }
+    } catch (const std::exception& exception) {
+        std::cerr << "(error) " << exception.what() << '\n';
+        return 1;
+    }
+
     std::string line;
 
     while (std::cout << "minikv> " && std::getline(std::cin, line)) {
@@ -44,6 +72,14 @@ int main() {
 
         const auto command = uppercase(parsed.tokens.front());
         const auto argc = parsed.tokens.size();
+        auto append_record = [&](const std::vector<std::string>& record) {
+            std::string error;
+            if (!persistence.append(record, error)) {
+                std::cout << "(error) " << error << '\n';
+                return false;
+            }
+            return true;
+        };
         if (command == "EXIT" || command == "QUIT") {
             if (argc != 1) {
                 print_usage(command);
@@ -52,14 +88,24 @@ int main() {
             break;
         } else if (command == "SET") {
             if (argc == 3) {
-                storage.set(parsed.tokens[1], parsed.tokens[2]);
-                std::cout << "OK\n";
+                if (append_record({"SET", parsed.tokens[1], parsed.tokens[2]})) {
+                    storage.set(parsed.tokens[1], parsed.tokens[2]);
+                    std::cout << "OK\n";
+                }
             } else if (argc == 5 && uppercase(parsed.tokens[3]) == "EX") {
                 std::int64_t seconds = 0;
                 if (!parse_positive_seconds(parsed.tokens[4], seconds)) {
                     std::cout << "(error) expiry must be a positive integer\n";
-                } else if (storage.set_ex(parsed.tokens[1], parsed.tokens[2], seconds)) {
-                    std::cout << "OK\n";
+                } else {
+                    const auto expires_at = std::chrono::system_clock::now() +
+                                            std::chrono::seconds(seconds);
+                    const auto milliseconds = std::chrono::duration_cast<std::chrono::milliseconds>(
+                        expires_at.time_since_epoch()).count();
+                    if (append_record({"SET_AT", parsed.tokens[1], parsed.tokens[2],
+                                       std::to_string(milliseconds)})) {
+                        storage.set_expires_at(parsed.tokens[1], parsed.tokens[2], expires_at);
+                        std::cout << "OK\n";
+                    }
                 }
             } else {
                 print_usage(command);
@@ -76,7 +122,9 @@ int main() {
             if (argc != 2) {
                 print_usage(command);
             } else {
-                std::cout << (storage.del(parsed.tokens[1]) ? 1 : 0) << '\n';
+                if (append_record({"DEL", parsed.tokens[1]})) {
+                    std::cout << (storage.del(parsed.tokens[1]) ? 1 : 0) << '\n';
+                }
             }
         } else if (command == "EXISTS") {
             if (argc != 2) {
@@ -102,7 +150,32 @@ int main() {
             if (argc != 2) {
                 print_usage(command);
             } else {
-                std::cout << (storage.persist(parsed.tokens[1]) ? 1 : 0) << '\n';
+                if (append_record({"PERSIST", parsed.tokens[1]})) {
+                    std::cout << (storage.persist(parsed.tokens[1]) ? 1 : 0) << '\n';
+                }
+            }
+        } else if (command == "COMPACT") {
+            if (argc != 1) {
+                print_usage(command);
+            } else {
+                std::vector<std::vector<std::string>> snapshot;
+                for (const auto& entry : storage.snapshot()) {
+                    if (entry.expires_at) {
+                        const auto milliseconds =
+                            std::chrono::duration_cast<std::chrono::milliseconds>(
+                                entry.expires_at->time_since_epoch()).count();
+                        snapshot.push_back({"SET_AT", entry.key, entry.value,
+                                            std::to_string(milliseconds)});
+                    } else {
+                        snapshot.push_back({"SET", entry.key, entry.value});
+                    }
+                }
+                std::string error;
+                if (persistence.compact(snapshot, error)) {
+                    std::cout << "OK\n";
+                } else {
+                    std::cout << "(error) " << error << '\n';
+                }
             }
         } else {
             std::cout << "(error) unknown command '" << parsed.tokens.front() << "'\n";

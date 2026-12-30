@@ -27,6 +27,8 @@ using `-DBUILD_TESTING=OFF`.
 - `TTL key` returns remaining whole seconds, `-1` for a persistent key, or
   `-2` when the key is missing or expired.
 - `PERSIST key` removes an existing key's expiry and reports `1` on success.
+- `COMPACT` atomically rewrites the append-only log with the current key
+  snapshot.
 - `EXIT` or `QUIT` ends the command-line session.
 
 Commands are case-insensitive. Double-quoted tokens may contain whitespace;
@@ -43,6 +45,9 @@ the project grows. The core is currently in-memory and single-process.
 
 ## Limitations
 
-The current version is in-memory and single-process; persistence, networking,
-and authentication are not yet implemented. Values and keys are strings;
-there is no transaction or replication support.
+Mutations are recorded in `minikv.aof` and replayed on startup. Records are
+length-delimited hex-encoded tokens, so arbitrary key/value bytes (including
+newlines) are unambiguous. Recovery ignores a final record without its newline
+and rejects malformed complete records. Compaction writes a temporary file
+before replacing the log. Persistence, networking, and authentication are not
+yet implemented. There is no transaction or replication support.

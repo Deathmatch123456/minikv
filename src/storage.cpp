@@ -12,8 +12,13 @@ bool Storage::set_ex(const std::string& key, const std::string& value, std::int6
     if (seconds <= 0) {
         return false;
     }
-    values_[key] = Entry{value, std::chrono::system_clock::now() + std::chrono::seconds(seconds)};
+    set_expires_at(key, value, std::chrono::system_clock::now() + std::chrono::seconds(seconds));
     return true;
+}
+
+void Storage::set_expires_at(const std::string& key, const std::string& value,
+                             std::chrono::system_clock::time_point expires_at) {
+    values_[key] = Entry{value, expires_at};
 }
 
 std::optional<std::string> Storage::get(const std::string& key) const {
@@ -69,6 +74,17 @@ bool Storage::persist(const std::string& key) {
     }
     it->second.expires_at.reset();
     return true;
+}
+
+std::vector<Storage::SnapshotEntry> Storage::snapshot() const {
+    std::vector<SnapshotEntry> result;
+    result.reserve(values_.size());
+    for (const auto& entry : values_) {
+        if (!is_expired(entry.second)) {
+            result.push_back({entry.first, entry.second.value, entry.second.expires_at});
+        }
+    }
+    return result;
 }
 
 bool Storage::is_expired(const Entry& entry) const {

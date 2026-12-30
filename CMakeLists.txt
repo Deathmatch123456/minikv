@@ -7,6 +7,7 @@ set(CMAKE_CXX_EXTENSIONS OFF)
 
 add_library(minikv_core
     src/parser.cpp
+    src/persistence.cpp
     src/storage.cpp
 )
 target_include_directories(minikv_core PUBLIC include)
@@ -27,6 +28,7 @@ if(BUILD_TESTING)
 
     add_executable(minikv_tests
         tests/test_parser.cpp
+        tests/test_persistence.cpp
         tests/test_storage.cpp
     )
     target_link_libraries(minikv_tests PRIVATE minikv_core GTest::gtest_main)
