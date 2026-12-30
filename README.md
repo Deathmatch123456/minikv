@@ -16,6 +16,19 @@ ctest --test-dir build --output-on-failure
 GoogleTest is downloaded by CMake when tests are enabled. Build without tests
 using `-DBUILD_TESTING=OFF`.
 
+Start the TCP server and connect with its companion client:
+
+```sh
+./build/minikv-server                 # listens on 127.0.0.1:6379
+./build/minikv-server 127.0.0.1 6380 # custom bind address and port
+./build/minikv-client 127.0.0.1 6379
+```
+
+The server handles multiple client connections concurrently and shuts down
+cleanly on `Ctrl-C`. Commands from all clients are serialized to keep storage
+and append-only-log updates ordered. The wire protocol is newline-delimited
+requests with length-prefixed responses; it is intended for the bundled client.
+
 ## Commands
 
 - `SET key value` stores or replaces a value.
@@ -45,7 +58,11 @@ use `\"` and `\\` to include a quote or backslash.
 ## Architecture
 
 ```text
-stdin -> parser -> command dispatcher -> storage
+CLI stdin -----------+
+                     v
+TCP client -> TCP server -> parser -> command processor -> thread-safe storage
+                                             |                    |
+                                             +----> persistence <-+
 ```
 
 Parsing, storage, persistence, and networking are separate modules. Storage
@@ -57,5 +74,6 @@ Mutations are recorded in `minikv.aof` and replayed on startup. Records are
 length-delimited hex-encoded tokens, so arbitrary key/value bytes (including
 newlines) are unambiguous. Recovery ignores a final record without its newline
 and rejects malformed complete records. Compaction writes a temporary file
-before replacing the log. Networking and authentication are not yet
-implemented. There is no transaction or replication support.
+before replacing the log. The TCP service is unauthenticated until configured
+in a later stage. There is no transaction or replication support, and command
+execution is serialized even though client connections are concurrent.

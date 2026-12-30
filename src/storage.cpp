@@ -8,6 +8,7 @@
 namespace minikv {
 
 void Storage::set(const std::string& key, const std::string& value) {
+    std::lock_guard<std::mutex> lock(mutex_);
     values_[key] = Entry{Value{value}, std::nullopt};
 }
 
@@ -15,16 +16,20 @@ bool Storage::set_ex(const std::string& key, const std::string& value, std::int6
     if (seconds <= 0) {
         return false;
     }
-    set_expires_at(key, value, std::chrono::system_clock::now() + std::chrono::seconds(seconds));
+    std::lock_guard<std::mutex> lock(mutex_);
+    values_[key] = Entry{Value{value},
+                         std::chrono::system_clock::now() + std::chrono::seconds(seconds)};
     return true;
 }
 
 void Storage::set_expires_at(const std::string& key, const std::string& value,
                              std::chrono::system_clock::time_point expires_at) {
+    std::lock_guard<std::mutex> lock(mutex_);
     values_[key] = Entry{Value{value}, expires_at};
 }
 
 std::optional<std::string> Storage::get(const std::string& key) const {
+    std::lock_guard<std::mutex> lock(mutex_);
     auto it = values_.find(key);
     if (it == values_.end() || is_expired(it->second)) {
         return std::nullopt;
@@ -36,6 +41,7 @@ std::optional<std::string> Storage::get(const std::string& key) const {
 }
 
 bool Storage::del(const std::string& key) {
+    std::lock_guard<std::mutex> lock(mutex_);
     auto it = values_.find(key);
     if (it == values_.end() || is_expired(it->second)) {
         values_.erase(key);
@@ -46,11 +52,13 @@ bool Storage::del(const std::string& key) {
 }
 
 bool Storage::exists(const std::string& key) const {
+    std::lock_guard<std::mutex> lock(mutex_);
     auto it = values_.find(key);
     return it != values_.end() && !is_expired(it->second);
 }
 
 std::optional<Storage::ValueType> Storage::type_of(const std::string& key) const {
+    std::lock_guard<std::mutex> lock(mutex_);
     const auto it = values_.find(key);
     if (it == values_.end() || is_expired(it->second)) {
         return std::nullopt;
@@ -65,6 +73,7 @@ std::optional<Storage::ValueType> Storage::type_of(const std::string& key) const
 }
 
 std::vector<std::string> Storage::keys() const {
+    std::lock_guard<std::mutex> lock(mutex_);
     std::vector<std::string> result;
     result.reserve(values_.size());
     for (const auto& entry : values_) {
@@ -76,6 +85,7 @@ std::vector<std::string> Storage::keys() const {
 }
 
 std::int64_t Storage::ttl(const std::string& key) const {
+    std::lock_guard<std::mutex> lock(mutex_);
     const auto it = values_.find(key);
     if (it == values_.end() || is_expired(it->second)) {
         return -2;
@@ -88,6 +98,7 @@ std::int64_t Storage::ttl(const std::string& key) const {
 }
 
 bool Storage::persist(const std::string& key) {
+    std::lock_guard<std::mutex> lock(mutex_);
     auto it = values_.find(key);
     if (it == values_.end() || is_expired(it->second) || !it->second.expires_at) {
         return false;
@@ -98,6 +109,7 @@ bool Storage::persist(const std::string& key) {
 
 bool Storage::set_expiration_at(const std::string& key,
                                 std::chrono::system_clock::time_point expires_at) {
+    std::lock_guard<std::mutex> lock(mutex_);
     auto it = values_.find(key);
     if (it == values_.end() || is_expired(it->second)) {
         return false;
@@ -107,6 +119,7 @@ bool Storage::set_expiration_at(const std::string& key,
 }
 
 std::vector<Storage::SnapshotEntry> Storage::snapshot() const {
+    std::lock_guard<std::mutex> lock(mutex_);
     std::vector<SnapshotEntry> result;
     result.reserve(values_.size());
     for (const auto& entry : values_) {
@@ -118,6 +131,7 @@ std::vector<Storage::SnapshotEntry> Storage::snapshot() const {
 }
 
 std::optional<std::int64_t> Storage::increment(const std::string& key, std::int64_t delta) {
+    std::lock_guard<std::mutex> lock(mutex_);
     auto it = values_.find(key);
     std::int64_t current = 0;
     if (it != values_.end() && !is_expired(it->second)) {
@@ -146,6 +160,7 @@ std::optional<std::int64_t> Storage::increment(const std::string& key, std::int6
 
 std::optional<std::size_t> Storage::push_left(const std::string& key,
                                               const std::vector<std::string>& values) {
+    std::lock_guard<std::mutex> lock(mutex_);
     auto it = values_.find(key);
     if (it == values_.end() || is_expired(it->second)) {
         it = values_.insert_or_assign(key, Entry{Value{List{}}, std::nullopt}).first;
@@ -162,6 +177,7 @@ std::optional<std::size_t> Storage::push_left(const std::string& key,
 
 std::optional<std::size_t> Storage::push_right(const std::string& key,
                                                const std::vector<std::string>& values) {
+    std::lock_guard<std::mutex> lock(mutex_);
     auto it = values_.find(key);
     if (it == values_.end() || is_expired(it->second)) {
         it = values_.insert_or_assign(key, Entry{Value{List{}}, std::nullopt}).first;
@@ -177,6 +193,7 @@ std::optional<std::size_t> Storage::push_right(const std::string& key,
 }
 
 std::optional<std::string> Storage::pop_left(const std::string& key) {
+    std::lock_guard<std::mutex> lock(mutex_);
     auto it = values_.find(key);
     if (it == values_.end() || is_expired(it->second)) {
         return std::nullopt;
@@ -196,6 +213,7 @@ std::optional<std::string> Storage::pop_left(const std::string& key) {
 std::optional<std::vector<std::string>> Storage::list_range(const std::string& key,
                                                             std::int64_t start,
                                                             std::int64_t stop) const {
+    std::lock_guard<std::mutex> lock(mutex_);
     const auto it = values_.find(key);
     if (it == values_.end() || is_expired(it->second)) {
         return std::vector<std::string>{};
@@ -225,6 +243,7 @@ std::optional<std::vector<std::string>> Storage::list_range(const std::string& k
 
 std::optional<bool> Storage::hash_set(const std::string& key, const std::string& field,
                                       const std::string& value) {
+    std::lock_guard<std::mutex> lock(mutex_);
     auto it = values_.find(key);
     if (it == values_.end() || is_expired(it->second)) {
         it = values_.insert_or_assign(key, Entry{Value{Hash{}}, std::nullopt}).first;
@@ -238,6 +257,7 @@ std::optional<bool> Storage::hash_set(const std::string& key, const std::string&
 
 std::optional<std::string> Storage::hash_get(const std::string& key,
                                              const std::string& field) const {
+    std::lock_guard<std::mutex> lock(mutex_);
     const auto it = values_.find(key);
     if (it == values_.end() || is_expired(it->second)) {
         return std::nullopt;
@@ -254,6 +274,7 @@ std::optional<std::string> Storage::hash_get(const std::string& key,
 }
 
 std::optional<bool> Storage::hash_delete(const std::string& key, const std::string& field) {
+    std::lock_guard<std::mutex> lock(mutex_);
     auto it = values_.find(key);
     if (it == values_.end() || is_expired(it->second)) {
         return false;

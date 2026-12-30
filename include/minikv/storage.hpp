@@ -3,6 +3,7 @@
 #include <map>
 #include <deque>
 #include <cstdint>
+#include <mutex>
 #include <optional>
 #include <string>
 #include <variant>
@@ -62,6 +63,7 @@ private:
     };
 
     bool is_expired(const Entry& entry) const;
+    mutable std::mutex mutex_;
     std::map<std::string, Entry> values_;
 };
 
