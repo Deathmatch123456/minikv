@@ -48,3 +48,42 @@ TEST(StorageTest, RejectsNonPositiveExpiry) {
     EXPECT_FALSE(storage.set_ex("k", "v", 0));
     EXPECT_FALSE(storage.set_ex("k", "v", -1));
 }
+
+TEST(StorageTest, IncrementsAndDecrementsIntegerStrings) {
+    minikv::Storage storage;
+    EXPECT_EQ(storage.increment("counter", 1), 1);
+    EXPECT_EQ(storage.increment("counter", 1), 2);
+    EXPECT_EQ(storage.increment("counter", -1), 1);
+    storage.set("counter", "not-a-number");
+    EXPECT_FALSE(storage.increment("counter", 1).has_value());
+}
+
+TEST(StorageTest, SupportsListsWithRedisStylePushAndInclusiveRanges) {
+    minikv::Storage storage;
+    ASSERT_EQ(storage.push_left("items", {"a", "b"}), 2u);
+    ASSERT_EQ(storage.push_right("items", {"c"}), 3u);
+    EXPECT_EQ(storage.list_range("items", 0, -1),
+              (std::vector<std::string>{"b", "a", "c"}));
+    EXPECT_EQ(storage.list_range("items", -2, -1),
+              (std::vector<std::string>{"a", "c"}));
+    EXPECT_EQ(storage.pop_left("items"), "b");
+    EXPECT_EQ(storage.pop_left("items"), "a");
+    EXPECT_EQ(storage.pop_left("items"), "c");
+    EXPECT_FALSE(storage.type_of("items").has_value());
+}
+
+TEST(StorageTest, SupportsHashesAndDeletesEmptyHashKeys) {
+    minikv::Storage storage;
+    EXPECT_EQ(storage.hash_set("user", "name", "Ada"), true);
+    EXPECT_EQ(storage.hash_set("user", "name", "Grace"), false);
+    EXPECT_EQ(storage.hash_get("user", "name"), "Grace");
+    EXPECT_EQ(storage.hash_delete("user", "name"), true);
+    EXPECT_FALSE(storage.type_of("user").has_value());
+}
+
+TEST(StorageTest, RejectsOperationsAgainstWrongDataType) {
+    minikv::Storage storage;
+    storage.set("key", "value");
+    EXPECT_FALSE(storage.push_right("key", {"x"}).has_value());
+    EXPECT_FALSE(storage.hash_set("key", "field", "x").has_value());
+}

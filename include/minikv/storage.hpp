@@ -1,8 +1,11 @@
 #pragma once
 
 #include <map>
+#include <deque>
+#include <cstdint>
 #include <optional>
 #include <string>
+#include <variant>
 #include <vector>
 #include <chrono>
 
@@ -10,9 +13,15 @@ namespace minikv {
 
 class Storage {
 public:
+    enum class ValueType { String, List, Hash };
+
+    using List = std::deque<std::string>;
+    using Hash = std::map<std::string, std::string>;
+    using Value = std::variant<std::string, List, Hash>;
+
     struct SnapshotEntry {
         std::string key;
-        std::string value;
+        Value value;
         std::optional<std::chrono::system_clock::time_point> expires_at;
     };
 
@@ -24,13 +33,31 @@ public:
     bool del(const std::string& key);
     bool exists(const std::string& key) const;
     std::vector<std::string> keys() const;
+    std::optional<ValueType> type_of(const std::string& key) const;
     std::int64_t ttl(const std::string& key) const;
     bool persist(const std::string& key);
+    bool set_expiration_at(const std::string& key,
+                           std::chrono::system_clock::time_point expires_at);
     std::vector<SnapshotEntry> snapshot() const;
+
+    std::optional<std::int64_t> increment(const std::string& key, std::int64_t delta);
+    std::optional<std::size_t> push_left(const std::string& key,
+                                         const std::vector<std::string>& values);
+    std::optional<std::size_t> push_right(const std::string& key,
+                                          const std::vector<std::string>& values);
+    std::optional<std::string> pop_left(const std::string& key);
+    std::optional<std::vector<std::string>> list_range(const std::string& key,
+                                                       std::int64_t start,
+                                                       std::int64_t stop) const;
+    std::optional<bool> hash_set(const std::string& key, const std::string& field,
+                                 const std::string& value);
+    std::optional<std::string> hash_get(const std::string& key,
+                                        const std::string& field) const;
+    std::optional<bool> hash_delete(const std::string& key, const std::string& field);
 
 private:
     struct Entry {
-        std::string value;
+        Value value;
         std::optional<std::chrono::system_clock::time_point> expires_at;
     };
 
