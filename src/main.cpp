@@ -2,6 +2,7 @@
 #include "minikv/storage.hpp"
 
 #include <algorithm>
+#include <charconv>
 #include <iostream>
 #include <string>
 
@@ -12,6 +13,13 @@ std::string uppercase(std::string value) {
         return static_cast<char>(std::toupper(ch));
     });
     return value;
+}
+
+bool parse_positive_seconds(const std::string& text, std::int64_t& seconds) {
+    const auto* begin = text.data();
+    const auto* end = begin + text.size();
+    const auto result = std::from_chars(begin, end, seconds);
+    return result.ec == std::errc{} && result.ptr == end && seconds > 0;
 }
 
 void print_usage(const std::string& command) {
@@ -43,11 +51,18 @@ int main() {
             }
             break;
         } else if (command == "SET") {
-            if (argc != 3) {
-                print_usage(command);
-            } else {
+            if (argc == 3) {
                 storage.set(parsed.tokens[1], parsed.tokens[2]);
                 std::cout << "OK\n";
+            } else if (argc == 5 && uppercase(parsed.tokens[3]) == "EX") {
+                std::int64_t seconds = 0;
+                if (!parse_positive_seconds(parsed.tokens[4], seconds)) {
+                    std::cout << "(error) expiry must be a positive integer\n";
+                } else if (storage.set_ex(parsed.tokens[1], parsed.tokens[2], seconds)) {
+                    std::cout << "OK\n";
+                }
+            } else {
+                print_usage(command);
             }
         } else if (command == "GET") {
             if (argc != 2) {
@@ -76,6 +91,18 @@ int main() {
                 for (const auto& key : storage.keys()) {
                     std::cout << key << '\n';
                 }
+            }
+        } else if (command == "TTL") {
+            if (argc != 2) {
+                print_usage(command);
+            } else {
+                std::cout << storage.ttl(parsed.tokens[1]) << '\n';
+            }
+        } else if (command == "PERSIST") {
+            if (argc != 2) {
+                print_usage(command);
+            } else {
+                std::cout << (storage.persist(parsed.tokens[1]) ? 1 : 0) << '\n';
             }
         } else {
             std::cout << "(error) unknown command '" << parsed.tokens.front() << "'\n";

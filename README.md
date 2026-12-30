@@ -23,6 +23,10 @@ using `-DBUILD_TESTING=OFF`.
 - `DEL key` removes a key and reports the number removed.
 - `EXISTS key` reports `1` or `0`.
 - `KEYS` lists all keys in lexicographic order.
+- `SET key value EX seconds` stores a value with a positive-integer expiry.
+- `TTL key` returns remaining whole seconds, `-1` for a persistent key, or
+  `-2` when the key is missing or expired.
+- `PERSIST key` removes an existing key's expiry and reports `1` on success.
 - `EXIT` or `QUIT` ends the command-line session.
 
 Commands are case-insensitive. Double-quoted tokens may contain whitespace;
@@ -39,6 +43,6 @@ the project grows. The core is currently in-memory and single-process.
 
 ## Limitations
 
-This initial version has no persistence, expiry, network protocol, or
-authentication. Values and keys are strings; there is no transaction or
-replication support.
+The current version is in-memory and single-process; persistence, networking,
+and authentication are not yet implemented. Values and keys are strings;
+there is no transaction or replication support.
