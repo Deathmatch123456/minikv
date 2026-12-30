@@ -15,12 +15,13 @@ struct CommandResult {
 
 class CommandProcessor {
 public:
-    CommandProcessor(Storage& storage, Persistence& persistence);
-    CommandResult execute_line(const std::string& line);
+    CommandProcessor(Storage& storage, Persistence& persistence, std::string password = {});
+    CommandResult execute_line(const std::string& line, bool& authenticated);
 
 private:
     Storage& storage_;
     Persistence& persistence_;
+    std::string password_;
     std::mutex mutex_;
 };
 

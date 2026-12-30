@@ -12,7 +12,9 @@ namespace minikv {
 class TcpServer {
 public:
     int run(const std::string& host, std::uint16_t port, CommandProcessor& processor,
-            const volatile std::sig_atomic_t& stop_requested);
+            const volatile std::sig_atomic_t& stop_requested,
+            std::size_t max_request_bytes = 64 * 1024,
+            std::size_t max_connections = 128);
     std::uint16_t bound_port() const noexcept;
 
 private:

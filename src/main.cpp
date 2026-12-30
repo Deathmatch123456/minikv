@@ -10,9 +10,10 @@ int main() {
     minikv::Persistence persistence("minikv.aof");
     try {
         minikv::CommandProcessor processor(storage, persistence);
+        bool authenticated = true;
         std::string line;
         while (std::cout << "minikv> " && std::getline(std::cin, line)) {
-            const auto result = processor.execute_line(line);
+            const auto result = processor.execute_line(line, authenticated);
             std::cout << result.output;
             if (result.close_connection) {
                 break;

@@ -86,19 +86,25 @@ bool send_all(Socket socket, const char* data, std::size_t size) {
     return true;
 }
 
-bool read_line(Socket socket, std::string& buffered, std::string& line) {
+enum class LineResult { Complete, Closed, TooLarge };
+
+LineResult read_line(Socket socket, std::string& buffered, std::string& line,
+                     std::size_t max_size) {
     for (;;) {
         const auto newline = buffered.find('\n');
         if (newline != std::string::npos) {
+            if (newline > max_size) {
+                return LineResult::TooLarge;
+            }
             line.assign(buffered, 0, newline);
             buffered.erase(0, newline + 1);
             if (!line.empty() && line.back() == '\r') {
                 line.pop_back();
             }
-            return true;
+            return LineResult::Complete;
         }
-        if (buffered.size() > 64 * 1024 * 1024) {
-            return false;
+        if (buffered.size() > max_size) {
+            return LineResult::TooLarge;
         }
         char chunk[4096];
 #ifdef _WIN32
@@ -107,7 +113,7 @@ bool read_line(Socket socket, std::string& buffered, std::string& line) {
         const auto received = ::recv(socket, chunk, sizeof(chunk), 0);
 #endif
         if (received <= 0) {
-            return false;
+            return LineResult::Closed;
         }
         buffered.append(chunk, static_cast<std::size_t>(received));
     }
@@ -150,11 +156,21 @@ bool send_response(Socket socket, const std::string& response) {
 }
 
 void serve_client(Socket client, CommandProcessor& processor,
-                  std::vector<Socket>& clients, std::mutex& clients_mutex) {
+                  std::vector<Socket>& clients, std::mutex& clients_mutex,
+                  std::size_t max_request_bytes) {
     std::string buffered;
     std::string request;
-    while (read_line(client, buffered, request)) {
-        const auto result = processor.execute_line(request);
+    bool authenticated = false;
+    for (;;) {
+        const auto read_result = read_line(client, buffered, request, max_request_bytes);
+        if (read_result == LineResult::TooLarge) {
+            send_response(client, "(error) request exceeds maximum size\n");
+            break;
+        }
+        if (read_result == LineResult::Closed) {
+            break;
+        }
+        const auto result = processor.execute_line(request, authenticated);
         if (!send_response(client, result.output)) {
             break;
         }
@@ -197,7 +213,11 @@ bool parse_response_size(const std::string& header, std::size_t& size) {
 }  // namespace
 
 int TcpServer::run(const std::string& host, std::uint16_t port, CommandProcessor& processor,
-                   const volatile std::sig_atomic_t& stop_requested) {
+                   const volatile std::sig_atomic_t& stop_requested,
+                   std::size_t max_request_bytes, std::size_t max_connections) {
+    if (max_request_bytes == 0 || max_connections == 0) {
+        return 2;
+    }
     std::string error;
     if (!start_winsock(error)) {
         return 1;
@@ -287,12 +307,21 @@ int TcpServer::run(const std::string& host, std::uint16_t port, CommandProcessor
         if (client == invalid_socket) {
             continue;
         }
+        bool accepted = false;
         {
             std::lock_guard<std::mutex> lock(clients_mutex);
-            clients.push_back(client);
+            if (clients.size() < max_connections) {
+                clients.push_back(client);
+                accepted = true;
+            }
+        }
+        if (!accepted) {
+            send_response(client, "(error) maximum connections reached\n");
+            close_socket(client);
+            continue;
         }
         workers.emplace_back(serve_client, client, std::ref(processor), std::ref(clients),
-                             std::ref(clients_mutex));
+                             std::ref(clients_mutex), max_request_bytes);
     }
 
     close_socket(listener);
@@ -380,7 +409,7 @@ bool TcpClient::exchange(const std::string& request, std::string& response, std:
         return false;
     }
     std::string header;
-    if (!read_line(socket, receive_buffer_, header)) {
+    if (read_line(socket, receive_buffer_, header, 128) != LineResult::Complete) {
         error = "server closed connection before responding";
         return false;
     }

@@ -6,6 +6,7 @@
 #include <charconv>
 #include <csignal>
 #include <cstdint>
+#include <fstream>
 #include <iostream>
 #include <string>
 
@@ -32,13 +33,38 @@ bool parse_port(const char* text, std::uint16_t& port) {
 
 int main(int argc, char** argv) {
     std::string host = "127.0.0.1";
+    std::string password_file;
     std::uint16_t port = 6379;
-    if (argc > 3 || (argc == 3 && !parse_port(argv[2], port))) {
-        std::cerr << "usage: minikv-server [host] [port]\n";
-        return 2;
+    int positional = 0;
+    for (int i = 1; i < argc; ++i) {
+        const std::string argument = argv[i];
+        if (argument == "--password-file" && i + 1 < argc) {
+            password_file = argv[++i];
+        } else if (positional == 0) {
+            host = argument;
+            ++positional;
+        } else if (positional == 1 && parse_port(argv[i], port)) {
+            ++positional;
+        } else {
+            std::cerr << "usage: minikv-server [host] [port] [--password-file FILE]\n";
+            return 2;
+        }
     }
-    if (argc >= 2) {
-        host = argv[1];
+
+    std::string password;
+    if (!password_file.empty()) {
+        std::ifstream file(password_file, std::ios::binary);
+        if (!file || !std::getline(file, password)) {
+            std::cerr << "minikv-server: cannot read password file '" << password_file << "'\n";
+            return 2;
+        }
+        while (!password.empty() && (password.back() == '\r' || password.back() == '\n')) {
+            password.pop_back();
+        }
+        if (password.empty()) {
+            std::cerr << "minikv-server: password file must contain a non-empty password\n";
+            return 2;
+        }
     }
 
     std::signal(SIGINT, handle_signal);
@@ -46,7 +72,7 @@ int main(int argc, char** argv) {
     try {
         minikv::Storage storage;
         minikv::Persistence persistence("minikv.aof");
-        minikv::CommandProcessor processor(storage, persistence);
+        minikv::CommandProcessor processor(storage, persistence, password);
         minikv::TcpServer server;
         if (server.run(host, port, processor, stop_requested) != 0) {
             std::cerr << "minikv-server: failed to start TCP listener on "

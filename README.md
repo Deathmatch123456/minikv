@@ -21,6 +21,7 @@ Start the TCP server and connect with its companion client:
 ```sh
 ./build/minikv-server                 # listens on 127.0.0.1:6379
 ./build/minikv-server 127.0.0.1 6380 # custom bind address and port
+./build/minikv-server 127.0.0.1 6379 --password-file ./minikv.pass
 ./build/minikv-client 127.0.0.1 6379
 ```
 
@@ -28,6 +29,10 @@ The server handles multiple client connections concurrently and shuts down
 cleanly on `Ctrl-C`. Commands from all clients are serialized to keep storage
 and append-only-log updates ordered. The wire protocol is newline-delimited
 requests with length-prefixed responses; it is intended for the bundled client.
+With `--password-file`, clients must issue `AUTH password` before any other
+command. The file's first line is the password; restrict its filesystem
+permissions. The server defaults to a 64 KiB request limit and 128 concurrent
+connections.
 
 ## Commands
 
@@ -50,6 +55,8 @@ requests with length-prefixed responses; it is intended for the bundled client.
 - `HSET key field value` sets a hash field and returns `1` when newly added.
 - `HGET key field` returns a hash field or `(nil)`.
 - `HDEL key field` removes a hash field and returns `1` if it existed.
+- `AUTH password` authenticates a client when server password protection is
+  enabled.
 - `EXIT` or `QUIT` ends the command-line session.
 
 Commands are case-insensitive. Double-quoted tokens may contain whitespace;
@@ -74,6 +81,8 @@ Mutations are recorded in `minikv.aof` and replayed on startup. Records are
 length-delimited hex-encoded tokens, so arbitrary key/value bytes (including
 newlines) are unambiguous. Recovery ignores a final record without its newline
 and rejects malformed complete records. Compaction writes a temporary file
-before replacing the log. The TCP service is unauthenticated until configured
-in a later stage. There is no transaction or replication support, and command
-execution is serialized even though client connections are concurrent.
+before replacing the log. Password authentication is optional and the TCP
+service is unauthenticated by default; traffic is not encrypted, so do not
+expose it to untrusted networks. There is no transaction or replication
+support, and command execution is serialized even though client connections
+are concurrent.

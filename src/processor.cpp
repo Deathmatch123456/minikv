@@ -35,6 +35,17 @@ bool parse_integer(const std::string& text, std::int64_t& value) {
     return result.ec == std::errc{} && result.ptr == end;
 }
 
+bool secure_equal(const std::string& left, const std::string& right) {
+    const auto length = std::max(left.size(), right.size());
+    std::size_t difference = left.size() ^ right.size();
+    for (std::size_t i = 0; i < length; ++i) {
+        const auto left_byte = i < left.size() ? static_cast<unsigned char>(left[i]) : 0;
+        const auto right_byte = i < right.size() ? static_cast<unsigned char>(right[i]) : 0;
+        difference |= left_byte ^ right_byte;
+    }
+    return difference == 0;
+}
+
 void replay_record(Storage& storage, const std::vector<std::string>& record) {
     std::int64_t number = 0;
     if (record.size() == 3 && record[0] == "SET") {
@@ -86,14 +97,14 @@ bool wrong_type(const Storage& storage, const std::string& key, Storage::ValueTy
 
 }  // namespace
 
-CommandProcessor::CommandProcessor(Storage& storage, Persistence& persistence)
-    : storage_(storage), persistence_(persistence) {
+CommandProcessor::CommandProcessor(Storage& storage, Persistence& persistence, std::string password)
+    : storage_(storage), persistence_(persistence), password_(std::move(password)) {
     for (const auto& command : persistence_.replay()) {
         replay_record(storage_, command);
     }
 }
 
-CommandResult CommandProcessor::execute_line(const std::string& line) {
+CommandResult CommandProcessor::execute_line(const std::string& line, bool& authenticated) {
     std::lock_guard<std::mutex> lock(mutex_);
     std::ostringstream output;
     const auto parsed = parse_command(line);
@@ -116,6 +127,25 @@ CommandResult CommandProcessor::execute_line(const std::string& line) {
         }
         return true;
     };
+
+    if (command == "AUTH") {
+        if (argc != 2) {
+            print_usage(output, command);
+        } else if (password_.empty()) {
+            output << "(error) AUTH is not enabled\n";
+        } else if (!secure_equal(tokens[1], password_)) {
+            authenticated = false;
+            output << "(error) invalid password\n";
+        } else {
+            authenticated = true;
+            output << "OK\n";
+        }
+        return {output.str(), false};
+    }
+    if (!password_.empty() && !authenticated) {
+        output << "(error) NOAUTH authentication required\n";
+        return {output.str(), false};
+    }
 
     if (command == "EXIT" || command == "QUIT") {
         if (argc != 1) {
