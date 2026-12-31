@@ -16,7 +16,7 @@ int main(int argc, char** argv) {
         return 2;
     }
     if (show_help) {
-        std::cout << "usage: minikv [--config FILE] [--aof PATH] [--password-file FILE] "
+        std::cout << "usage: minikv [--config FILE] [--aof PATH] [--fsync on|off] [--password-file FILE] "
                      "[--log-level LEVEL]\n";
         return 0;
     }
@@ -30,7 +30,7 @@ int main(int argc, char** argv) {
 
     try {
         minikv::Storage storage;
-        minikv::Persistence persistence(config.aof_path);
+        minikv::Persistence persistence(config.aof_path, config.fsync);
         minikv::CommandProcessor processor(storage, persistence, password);
         bool authenticated = password.empty();
         std::string line;

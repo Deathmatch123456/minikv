@@ -72,3 +72,15 @@ TEST_F(PersistenceTest, AppendAfterRecoveringIncompleteTailStaysReadable) {
     EXPECT_EQ(persistence.replay().size(), 2u);
     std::filesystem::remove(path);
 }
+
+TEST_F(PersistenceTest, FsyncModeSavesAndCompacts) {
+    const auto path = (std::filesystem::temp_directory_path() / "minikv_fsync_test.aof").string();
+    std::filesystem::remove(path);
+    minikv::Persistence persistence(path, true);
+    std::string error;
+    ASSERT_TRUE(persistence.append({"SET", "a", "1"}, error)) << error;
+    ASSERT_TRUE(persistence.append({"SET", "a", "2"}, error)) << error;
+    ASSERT_TRUE(persistence.compact({{"SET", "a", "2"}}, error)) << error;
+    EXPECT_EQ(persistence.replay().size(), 1u);
+    std::filesystem::remove(path);
+}

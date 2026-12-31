@@ -1,6 +1,7 @@
 #include "minikv/persistence.hpp"
 
 #include <cstdint>
+#include <cstdio>
 #include <filesystem>
 #include <fstream>
 #include <iomanip>
@@ -11,7 +12,11 @@
 #ifndef WIN32_LEAN_AND_MEAN
 #define WIN32_LEAN_AND_MEAN
 #endif
+#include <io.h>
 #include <windows.h>
+#else
+#include <fcntl.h>
+#include <unistd.h>
 #endif
 
 namespace minikv {
@@ -76,30 +81,58 @@ bool decode(const std::string& line, std::vector<std::string>& command) {
     return command.size() == count && offset > line.size();
 }
 
-void write_commands(std::ofstream& output,
-                    const std::vector<std::vector<std::string>>& commands) {
-    for (const auto& command : commands) {
-        output << encode(command);
+// Writes data to a file and, if asked, waits until the disk has it.
+bool write_file(const std::string& path, const char* mode, const std::string& data,
+                bool sync) {
+    std::FILE* file = std::fopen(path.c_str(), mode);
+    if (!file) {
+        return false;
     }
+    bool ok = std::fwrite(data.data(), 1, data.size(), file) == data.size() &&
+              std::fflush(file) == 0;
+    if (ok && sync) {
+#ifdef _WIN32
+        ok = _commit(_fileno(file)) == 0;
+#else
+        ok = ::fsync(fileno(file)) == 0;
+#endif
+    }
+    return std::fclose(file) == 0 && ok;
+}
+
+// On Linux a new or renamed file is only durable once its folder is synced too.
+bool sync_parent_directory(const std::string& path) {
+#ifdef _WIN32
+    (void)path;
+    return true;
+#else
+    auto parent = std::filesystem::path(path).parent_path();
+    if (parent.empty()) {
+        parent = ".";
+    }
+    const int directory = ::open(parent.c_str(), O_RDONLY);
+    if (directory < 0) {
+        return false;
+    }
+    const bool ok = ::fsync(directory) == 0;
+    ::close(directory);
+    return ok;
+#endif
 }
 
 }  // namespace
 
-Persistence::Persistence(std::string path) : path_(std::move(path)) {}
+Persistence::Persistence(std::string path, bool fsync)
+    : path_(std::move(path)), fsync_(fsync) {}
 
 const std::string& Persistence::path() const noexcept {
     return path_;
 }
 
 bool Persistence::append(const std::vector<std::string>& command, std::string& error) const {
-    std::ofstream output(path_, std::ios::binary | std::ios::app);
-    if (!output) {
-        error = "cannot open append-only log '" + path_ + "'";
-        return false;
-    }
-    output << encode(command);
-    output.flush();
-    if (!output) {
+    const bool new_file = !std::filesystem::exists(path_);
+    if (!write_file(path_, "ab", encode(command), fsync_) ||
+        (fsync_ && new_file && !sync_parent_directory(path_))) {
         error = "failed to write append-only log '" + path_ + "'";
         return false;
     }
@@ -109,18 +142,13 @@ bool Persistence::append(const std::vector<std::string>& command, std::string& e
 bool Persistence::compact(const std::vector<std::vector<std::string>>& snapshot,
                           std::string& error) const {
     const auto temporary = path_ + ".tmp";
-    {
-        std::ofstream output(temporary, std::ios::binary | std::ios::trunc);
-        if (!output) {
-            error = "cannot create compacted log '" + temporary + "'";
-            return false;
-        }
-        write_commands(output, snapshot);
-        output.flush();
-        if (!output) {
-            error = "failed to write compacted log '" + temporary + "'";
-            return false;
-        }
+    std::string data;
+    for (const auto& command : snapshot) {
+        data += encode(command);
+    }
+    if (!write_file(temporary, "wb", data, fsync_)) {
+        error = "failed to write compacted log '" + temporary + "'";
+        return false;
     }
 
     std::error_code ec;
@@ -137,6 +165,10 @@ bool Persistence::compact(const std::vector<std::vector<std::string>>& snapshot,
     if (ec) {
         std::filesystem::remove(temporary);
         error = "cannot replace append-only log '" + path_ + "': " + ec.message();
+        return false;
+    }
+    if (fsync_ && !sync_parent_directory(path_)) {
+        error = "compacted the log but could not sync its folder";
         return false;
     }
     return true;

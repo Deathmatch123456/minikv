@@ -35,6 +35,12 @@ bool set_value(Config& config, const std::string& key, const std::string& value,
         config.host = value;
     } else if (key == "aof") {
         config.aof_path = value;
+    } else if (key == "fsync") {
+        if (value != "on" && value != "off") {
+            error = "fsync must be 'on' or 'off'";
+            return false;
+        }
+        config.fsync = value == "on";
     } else if (key == "password_file") {
         config.password_file = value;
     } else if (key == "port") {
@@ -152,6 +158,8 @@ bool parse_options(int argc, char** argv, Config& config, bool& show_help, std::
             key = "port";
         } else if (argument == "--aof") {
             key = "aof";
+        } else if (argument == "--fsync") {
+            key = "fsync";
         } else if (argument == "--password-file") {
             key = "password_file";
         } else if (argument == "--max-request-size") {

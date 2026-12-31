@@ -29,7 +29,7 @@ int main(int argc, char** argv) {
     }
     if (show_help) {
         std::cout << "usage: minikv-server [--config FILE] [--host HOST] [--port PORT] "
-                     "[--aof PATH] [--password-file FILE] [--max-request-size BYTES] "
+                     "[--aof PATH] [--fsync on|off] [--password-file FILE] [--max-request-size BYTES] "
                      "[--max-connections COUNT] [--log-level LEVEL]\n";
         return 0;
     }
@@ -45,7 +45,7 @@ int main(int argc, char** argv) {
     std::signal(SIGTERM, handle_signal);
     try {
         minikv::Storage storage;
-        minikv::Persistence persistence(config.aof_path);
+        minikv::Persistence persistence(config.aof_path, config.fsync);
         minikv::CommandProcessor processor(storage, persistence, password);
         minikv::TcpServer server;
         minikv::log_info("starting listener on " + config.host + ":" +
