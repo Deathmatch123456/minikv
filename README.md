@@ -58,6 +58,8 @@ log_level = info
 
 ## Commands
 
+Use `--fsync on` to force writes to disk. It's safer but slower (off by default).
+
 - `SET key value` stores or replaces a value.
 - `GET key` prints the value, or `(nil)` when the key is absent.
 - `DEL key` removes a key and reports the number removed.
