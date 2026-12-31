@@ -1,5 +1,7 @@
 # minikv
 
+![CI](https://github.com/Deathmatch123456/minikv/actions/workflows/ci.yml/badge.svg)
+
 minikv is a small Redis-style key-value store written in C++17. It provides
 strings, expiring keys, lists, hashes, an append-only persistence log, and a
 localhost-first TCP server/client.
