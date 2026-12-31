@@ -7,7 +7,8 @@ namespace minikv {
 
 class Persistence {
 public:
-    explicit Persistence(std::string path);
+    // With fsync on, every write is forced to disk before it is reported as saved.
+    explicit Persistence(std::string path, bool fsync = false);
 
     const std::string& path() const noexcept;
     bool append(const std::vector<std::string>& command, std::string& error) const;
@@ -17,6 +18,7 @@ public:
 
 private:
     std::string path_;
+    bool fsync_;
 };
 
 }  // namespace minikv

@@ -11,6 +11,7 @@ struct Config {
     std::uint16_t port = 6379;
     std::string aof_path = "minikv.aof";
     std::string password_file;
+    bool fsync = false;
     std::size_t max_request_bytes = 64 * 1024;
     std::size_t max_connections = 128;
     std::string log_level = "info";
