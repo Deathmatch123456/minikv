@@ -19,6 +19,7 @@ target_include_directories(minikv_core PUBLIC include)
 target_link_libraries(minikv_core PUBLIC Threads::Threads)
 
 if(WIN32)
+    target_compile_definitions(minikv_core PUBLIC NOMINMAX)
     target_link_libraries(minikv_core PUBLIC ws2_32)
 endif()
 
