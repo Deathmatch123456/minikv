@@ -19,7 +19,7 @@ using `-DBUILD_TESTING=OFF`.
 GitHub Actions builds and runs the GoogleTest suite on Linux (AddressSanitizer
 and UndefinedBehaviorSanitizer) and Windows. Build the Docker image with
 `docker build -t minikv .`, then run it with
-`docker run --rm -p 6379:6379 -v minikv-data:/data minikv`.
+`docker run --rm -p 127.0.0.1:6379:6379 -v minikv-data:/data minikv`.
 
 Start the TCP server and connect with its companion client:
 
