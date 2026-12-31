@@ -32,8 +32,9 @@ bool parse_count(const char* text, std::size_t& count) {
 
 int main(int argc, char** argv) {
     std::size_t operations = 1000;
-    if (argc > 2 || (argc == 2 && !parse_count(argv[1], operations))) {
-        std::cerr << "usage: minikv-bench [positive-operation-count]\n";
+    const bool fsync = argc == 3 && std::string(argv[2]) == "fsync";
+    if (argc > 3 || (argc == 3 && !fsync) || (argc >= 2 && !parse_count(argv[1], operations))) {
+        std::cerr << "usage: minikv-bench [positive-operation-count] [fsync]\n";
         return 2;
     }
 
@@ -42,7 +43,7 @@ int main(int argc, char** argv) {
                            std::chrono::steady_clock::now().time_since_epoch().count()) +
                         ".aof")).string();
     minikv::Storage storage;
-    minikv::Persistence persistence(path);
+    minikv::Persistence persistence(path, fsync);
     minikv::CommandProcessor processor(storage, persistence);
     minikv::TcpServer server;
     volatile std::sig_atomic_t stop_requested = 0;
@@ -112,6 +113,7 @@ int main(int argc, char** argv) {
     const auto throughput = static_cast<double>(operations) / elapsed;
     std::cout << std::fixed << std::setprecision(3)
               << "transport: localhost TCP, sequential requests\n"
+              << "fsync: " << (fsync ? "on" : "off") << '\n'
               << "operations: " << operations << '\n'
               << "elapsed_seconds: " << elapsed << '\n'
               << "throughput_ops_per_second: " << throughput << '\n'
