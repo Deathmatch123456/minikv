@@ -1,5 +1,6 @@
 #include "minikv/persistence.hpp"
 
+#include <cstdint>
 #include <filesystem>
 #include <fstream>
 #include <iomanip>
@@ -152,10 +153,14 @@ std::vector<std::vector<std::string>> Persistence::replay() const {
 
     std::vector<std::vector<std::string>> commands;
     std::string line;
+    std::uintmax_t complete_bytes = 0;
+    bool incomplete_tail = false;
     while (std::getline(input, line)) {
         if (input.eof()) {
+            incomplete_tail = true;
             break;
         }
+        complete_bytes += line.size() + 1;
         std::vector<std::string> command;
         if (!decode(line, command)) {
             throw std::runtime_error("invalid complete record in append-only log '" + path_ + "'");
@@ -164,6 +169,11 @@ std::vector<std::vector<std::string>> Persistence::replay() const {
     }
     if (input.bad()) {
         throw std::runtime_error("failed while reading append-only log '" + path_ + "'");
+    }
+    input.close();
+    // Cut off a half-written record so later appends do not join onto it.
+    if (incomplete_tail) {
+        std::filesystem::resize_file(path_, complete_bytes);
     }
     return commands;
 }
