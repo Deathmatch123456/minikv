@@ -3,6 +3,7 @@
 #include <gtest/gtest.h>
 
 #include <chrono>
+#include <limits>
 #include <thread>
 
 TEST(StorageTest, SupportsSetGetDeleteAndExistence) {
@@ -47,6 +48,7 @@ TEST(StorageTest, RejectsNonPositiveExpiry) {
     minikv::Storage storage;
     EXPECT_FALSE(storage.set_ex("k", "v", 0));
     EXPECT_FALSE(storage.set_ex("k", "v", -1));
+    EXPECT_FALSE(storage.set_ex("k", "v", std::numeric_limits<std::int64_t>::max()));
 }
 
 TEST(StorageTest, IncrementsAndDecrementsIntegerStrings) {

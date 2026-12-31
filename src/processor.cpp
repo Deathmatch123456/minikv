@@ -36,6 +36,37 @@ bool parse_integer(const std::string& text, std::int64_t& value) {
     return result.ec == std::errc{} && result.ptr == end;
 }
 
+bool parse_expiration_time(const std::string& text,
+                           std::chrono::system_clock::time_point& expires_at) {
+    std::int64_t milliseconds = 0;
+    if (!parse_integer(text, milliseconds)) {
+        return false;
+    }
+    const auto minimum = std::chrono::duration_cast<std::chrono::milliseconds>(
+        std::chrono::system_clock::time_point::min().time_since_epoch()).count();
+    const auto maximum = std::chrono::duration_cast<std::chrono::milliseconds>(
+        std::chrono::system_clock::time_point::max().time_since_epoch()).count();
+    if (milliseconds < minimum || milliseconds > maximum) {
+        return false;
+    }
+    expires_at = std::chrono::system_clock::time_point(
+        std::chrono::duration_cast<std::chrono::system_clock::duration>(
+            std::chrono::milliseconds(milliseconds)));
+    return true;
+}
+
+bool expiration_after_seconds(std::int64_t seconds,
+                              std::chrono::system_clock::time_point& expires_at) {
+    const auto now = std::chrono::system_clock::now();
+    const auto maximum = std::chrono::duration_cast<std::chrono::seconds>(
+        std::chrono::system_clock::time_point::max() - now).count();
+    if (seconds > maximum) {
+        return false;
+    }
+    expires_at = now + std::chrono::seconds(seconds);
+    return true;
+}
+
 bool secure_equal(const std::string& left, const std::string& right) {
     const auto length = std::max(left.size(), right.size());
     std::size_t difference = left.size() ^ right.size();
@@ -48,22 +79,19 @@ bool secure_equal(const std::string& left, const std::string& right) {
 }
 
 void replay_record(Storage& storage, const std::vector<std::string>& record) {
-    std::int64_t number = 0;
+    std::chrono::system_clock::time_point expires_at;
     if (record.size() == 3 && record[0] == "SET") {
         storage.set(record[1], record[2]);
     } else if (record.size() == 4 && record[0] == "SET_AT" &&
-               parse_integer(record[3], number)) {
-        storage.set_expires_at(
-            record[1], record[2],
-            std::chrono::system_clock::time_point(std::chrono::milliseconds(number)));
+               parse_expiration_time(record[3], expires_at)) {
+        storage.set_expires_at(record[1], record[2], expires_at);
     } else if (record.size() == 2 && record[0] == "DEL") {
         storage.del(record[1]);
     } else if (record.size() == 2 && record[0] == "PERSIST") {
         storage.persist(record[1]);
     } else if (record.size() == 3 && record[0] == "EXPIREAT" &&
-               parse_integer(record[2], number)) {
-        storage.set_expiration_at(
-            record[1], std::chrono::system_clock::time_point(std::chrono::milliseconds(number)));
+               parse_expiration_time(record[2], expires_at)) {
+        storage.set_expiration_at(record[1], expires_at);
     } else if (record.size() == 2 && record[0] == "INCR") {
         storage.increment(record[1], 1);
     } else if (record.size() == 2 && record[0] == "DECR") {
@@ -168,14 +196,17 @@ CommandResult CommandProcessor::execute_line(const std::string& line, bool& auth
             if (!parse_positive_seconds(tokens[4], seconds)) {
                 output << "(error) expiry must be a positive integer\n";
             } else {
-                const auto expires_at = std::chrono::system_clock::now() +
-                                        std::chrono::seconds(seconds);
-                const auto milliseconds = std::chrono::duration_cast<std::chrono::milliseconds>(
-                    expires_at.time_since_epoch()).count();
-                if (append_record({"SET_AT", tokens[1], tokens[2],
-                                   std::to_string(milliseconds)})) {
-                    storage_.set_expires_at(tokens[1], tokens[2], expires_at);
-                    output << "OK\n";
+                std::chrono::system_clock::time_point expires_at;
+                if (!expiration_after_seconds(seconds, expires_at)) {
+                    output << "(error) expiry is too large\n";
+                } else {
+                    const auto milliseconds = std::chrono::duration_cast<std::chrono::milliseconds>(
+                        expires_at.time_since_epoch()).count();
+                    if (append_record({"SET_AT", tokens[1], tokens[2],
+                                       std::to_string(milliseconds)})) {
+                        storage_.set_expires_at(tokens[1], tokens[2], expires_at);
+                        output << "OK\n";
+                    }
                 }
             }
         } else {

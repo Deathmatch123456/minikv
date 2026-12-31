@@ -31,6 +31,9 @@ target_link_libraries(minikv-server PRIVATE minikv_core)
 add_executable(minikv-client src/client_main.cpp)
 target_link_libraries(minikv-client PRIVATE minikv_core)
 
+add_executable(minikv-bench benchmarks/bench.cpp)
+target_link_libraries(minikv-bench PRIVATE minikv_core)
+
 include(CTest)
 if(BUILD_TESTING)
     include(FetchContent)

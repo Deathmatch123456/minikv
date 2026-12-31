@@ -17,8 +17,13 @@ bool Storage::set_ex(const std::string& key, const std::string& value, std::int6
         return false;
     }
     std::lock_guard<std::mutex> lock(mutex_);
-    values_[key] = Entry{Value{value},
-                         std::chrono::system_clock::now() + std::chrono::seconds(seconds)};
+    const auto now = std::chrono::system_clock::now();
+    const auto maximum_seconds = std::chrono::duration_cast<std::chrono::seconds>(
+        std::chrono::system_clock::time_point::max() - now).count();
+    if (seconds > maximum_seconds) {
+        return false;
+    }
+    values_[key] = Entry{Value{value}, now + std::chrono::seconds(seconds)};
     return true;
 }
 

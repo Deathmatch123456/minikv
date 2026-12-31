@@ -145,14 +145,8 @@ bool read_exact(Socket socket, std::string& buffered, std::size_t size, std::str
 }
 
 bool send_response(Socket socket, const std::string& response) {
-    const auto header = std::to_string(response.size()) + "\n";
-    if (!send_all(socket, header.data(), header.size())) {
-        return false;
-    }
-    if (!response.empty()) {
-        return send_all(socket, response.data(), response.size());
-    }
-    return true;
+    const auto frame = std::to_string(response.size()) + "\n" + response;
+    return send_all(socket, frame.data(), frame.size());
 }
 
 void serve_client(Socket client, CommandProcessor& processor,

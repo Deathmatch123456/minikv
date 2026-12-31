@@ -1,8 +1,8 @@
 # minikv
 
-minikv is a small Redis-style key-value store written in C++17. Its initial
-command-line interface supports `SET`, `GET`, `DEL`, `EXISTS`, `KEYS`, and
-`EXIT`.
+minikv is a small Redis-style key-value store written in C++17. It provides
+strings, expiring keys, lists, hashes, an append-only persistence log, and a
+localhost-first TCP server/client.
 
 ## Build and run
 
@@ -104,8 +104,17 @@ length-delimited hex-encoded tokens, so arbitrary key/value bytes (including
 newlines) are unambiguous. Recovery ignores a final record without its newline
 and rejects malformed complete records. Compaction writes a temporary file
 before replacing the log. Logging is timestamped on stderr and defaults to
-`info`; `INFO` returns a small set of operational counters. Password authentication is optional and the TCP
-service is unauthenticated by default; traffic is not encrypted, so do not
+`info`; `INFO` returns a small set of operational counters. Password
+authentication is optional and the TCP service is unauthenticated by default;
+traffic is not encrypted, so do not
 expose it to untrusted networks. There is no transaction or replication
 support, and command execution is serialized even though client connections
 are concurrent.
+
+## Benchmarks
+
+Run `./build/minikv-bench [operation-count]` to benchmark sequential `INCR`
+requests over a local TCP connection, including parser, storage, AOF append,
+and request/response overhead. The tool prints measured throughput and p50,
+p95, and p99 round-trip latency for that run; results depend on the host and
+are not published as fixed performance claims.
