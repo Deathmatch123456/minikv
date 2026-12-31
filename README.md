@@ -16,13 +16,18 @@ ctest --test-dir build --output-on-failure
 GoogleTest is downloaded by CMake when tests are enabled. Build without tests
 using `-DBUILD_TESTING=OFF`.
 
+GitHub Actions builds and runs the GoogleTest suite on Linux (AddressSanitizer
+and UndefinedBehaviorSanitizer) and Windows. Build the Docker image with
+`docker build -t minikv .`, then run it with
+`docker run --rm -p 6379:6379 -v minikv-data:/data minikv`.
+
 Start the TCP server and connect with its companion client:
 
 ```sh
-./build/minikv-server                 # listens on 127.0.0.1:6379
-./build/minikv-server 127.0.0.1 6380 # custom bind address and port
-./build/minikv-server 127.0.0.1 6379 --password-file ./minikv.pass
-./build/minikv-client 127.0.0.1 6379
+./build/minikv-server
+./build/minikv-server --host 127.0.0.1 --port 6380 --aof ./data/server.aof
+./build/minikv-server --password-file ./minikv.pass
+./build/minikv-client --host 127.0.0.1 --port 6379
 ```
 
 The server handles multiple client connections concurrently and shuts down
@@ -33,6 +38,21 @@ With `--password-file`, clients must issue `AUTH password` before any other
 command. The file's first line is the password; restrict its filesystem
 permissions. The server defaults to a 64 KiB request limit and 128 concurrent
 connections.
+
+An optional `key = value` config file can be provided with `--config FILE`;
+command-line flags override file values. Supported keys are `host`, `port`,
+`aof`, `password_file`, `max_request_bytes`, `max_connections`, and
+`log_level` (`debug`, `info`, `warn`, `error`, or `off`). Example:
+
+```ini
+host = 127.0.0.1
+port = 6379
+aof = ./data/minikv.aof
+password_file = ./minikv.pass
+max_request_bytes = 65536
+max_connections = 128
+log_level = info
+```
 
 ## Commands
 
@@ -57,6 +77,8 @@ connections.
 - `HDEL key field` removes a hash field and returns `1` if it existed.
 - `AUTH password` authenticates a client when server password protection is
   enabled.
+- `INFO` reports version, key counts by type, processed command count, and the
+  append-only-log path.
 - `EXIT` or `QUIT` ends the command-line session.
 
 Commands are case-insensitive. Double-quoted tokens may contain whitespace;
@@ -81,7 +103,8 @@ Mutations are recorded in `minikv.aof` and replayed on startup. Records are
 length-delimited hex-encoded tokens, so arbitrary key/value bytes (including
 newlines) are unambiguous. Recovery ignores a final record without its newline
 and rejects malformed complete records. Compaction writes a temporary file
-before replacing the log. Password authentication is optional and the TCP
+before replacing the log. Logging is timestamped on stderr and defaults to
+`info`; `INFO` returns a small set of operational counters. Password authentication is optional and the TCP
 service is unauthenticated by default; traffic is not encrypted, so do not
 expose it to untrusted networks. There is no transaction or replication
 support, and command execution is serialized even though client connections

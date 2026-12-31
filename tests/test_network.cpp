@@ -91,6 +91,13 @@ TEST(NetworkIntegrationTest, ServesCommandsToConcurrentClients) {
         if (get_ok) {
             EXPECT_EQ(response, "40\n");
         }
+        const bool info_ok = first_client.exchange("INFO", response, error);
+        EXPECT_TRUE(info_ok) << error;
+        if (info_ok) {
+            EXPECT_NE(response.find("version: 0.1.0\n"), std::string::npos);
+            EXPECT_NE(response.find("keys: 2\n"), std::string::npos);
+            EXPECT_NE(response.find("append_only_log: " + path + "\n"), std::string::npos);
+        }
     }
 
     first_client.close();

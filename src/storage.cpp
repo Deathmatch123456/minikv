@@ -130,6 +130,25 @@ std::vector<Storage::SnapshotEntry> Storage::snapshot() const {
     return result;
 }
 
+Storage::Statistics Storage::statistics() const {
+    std::lock_guard<std::mutex> lock(mutex_);
+    Statistics result;
+    for (const auto& entry : values_) {
+        if (is_expired(entry.second)) {
+            continue;
+        }
+        ++result.keys;
+        if (std::holds_alternative<std::string>(entry.second.value)) {
+            ++result.strings;
+        } else if (std::holds_alternative<List>(entry.second.value)) {
+            ++result.lists;
+        } else {
+            ++result.hashes;
+        }
+    }
+    return result;
+}
+
 std::optional<std::int64_t> Storage::increment(const std::string& key, std::int64_t delta) {
     std::lock_guard<std::mutex> lock(mutex_);
     auto it = values_.find(key);

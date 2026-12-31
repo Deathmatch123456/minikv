@@ -20,6 +20,13 @@ public:
     using Hash = std::map<std::string, std::string>;
     using Value = std::variant<std::string, List, Hash>;
 
+    struct Statistics {
+        std::size_t keys = 0;
+        std::size_t strings = 0;
+        std::size_t lists = 0;
+        std::size_t hashes = 0;
+    };
+
     struct SnapshotEntry {
         std::string key;
         Value value;
@@ -40,6 +47,7 @@ public:
     bool set_expiration_at(const std::string& key,
                            std::chrono::system_clock::time_point expires_at);
     std::vector<SnapshotEntry> snapshot() const;
+    Statistics statistics() const;
 
     std::optional<std::int64_t> increment(const std::string& key, std::int64_t delta);
     std::optional<std::size_t> push_left(const std::string& key,

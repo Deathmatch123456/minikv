@@ -1,6 +1,7 @@
 #include "minikv/processor.hpp"
 
 #include "minikv/parser.hpp"
+#include "minikv/logger.hpp"
 
 #include <algorithm>
 #include <charconv>
@@ -119,6 +120,8 @@ CommandResult CommandProcessor::execute_line(const std::string& line, bool& auth
     const auto& tokens = parsed.tokens;
     const auto command = uppercase(tokens.front());
     const auto argc = tokens.size();
+    commands_processed_.fetch_add(1, std::memory_order_relaxed);
+    log_debug("command=" + command);
     auto append_record = [&](const std::vector<std::string>& record) {
         std::string error;
         if (!persistence_.append(record, error)) {
@@ -207,6 +210,20 @@ CommandResult CommandProcessor::execute_line(const std::string& line, bool& auth
             for (const auto& key : storage_.keys()) {
                 output << key << '\n';
             }
+        }
+    } else if (command == "INFO") {
+        if (argc != 1) {
+            print_usage(output, command);
+        } else {
+            const auto stats = storage_.statistics();
+            output << "version: 0.1.0\n"
+                   << "keys: " << stats.keys << '\n'
+                   << "strings: " << stats.strings << '\n'
+                   << "lists: " << stats.lists << '\n'
+                   << "hashes: " << stats.hashes << '\n'
+                   << "commands_processed: "
+                   << commands_processed_.load(std::memory_order_relaxed) << '\n'
+                   << "append_only_log: " << persistence_.path() << '\n';
         }
     } else if (command == "INCR" || command == "DECR") {
         if (argc != 2) {

@@ -4,6 +4,7 @@
 #include "minikv/storage.hpp"
 
 #include <mutex>
+#include <atomic>
 #include <string>
 
 namespace minikv {
@@ -23,6 +24,7 @@ private:
     Persistence& persistence_;
     std::string password_;
     std::mutex mutex_;
+    std::atomic<std::uint64_t> commands_processed_{0};
 };
 
 }  // namespace minikv

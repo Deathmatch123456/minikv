@@ -9,6 +9,8 @@ set(CMAKE_CXX_EXTENSIONS OFF)
 add_library(minikv_core
     src/parser.cpp
     src/network.cpp
+    src/config.cpp
+    src/logger.cpp
     src/persistence.cpp
     src/processor.cpp
     src/storage.cpp
@@ -44,6 +46,7 @@ if(BUILD_TESTING)
         tests/test_parser.cpp
         tests/test_persistence.cpp
         tests/test_network.cpp
+        tests/test_config.cpp
         tests/test_storage.cpp
     )
     target_link_libraries(minikv_tests PRIVATE minikv_core GTest::gtest_main)

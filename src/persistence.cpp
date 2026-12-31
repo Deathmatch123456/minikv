@@ -6,6 +6,13 @@
 #include <sstream>
 #include <stdexcept>
 
+#ifdef _WIN32
+#ifndef WIN32_LEAN_AND_MEAN
+#define WIN32_LEAN_AND_MEAN
+#endif
+#include <windows.h>
+#endif
+
 namespace minikv {
 namespace {
 
@@ -116,7 +123,16 @@ bool Persistence::compact(const std::vector<std::vector<std::string>>& snapshot,
     }
 
     std::error_code ec;
+#ifdef _WIN32
+    const auto replaced = MoveFileExW(std::filesystem::path(temporary).c_str(),
+                                      std::filesystem::path(path_).c_str(),
+                                      MOVEFILE_REPLACE_EXISTING | MOVEFILE_WRITE_THROUGH);
+    if (!replaced) {
+        ec = std::error_code(static_cast<int>(GetLastError()), std::system_category());
+    }
+#else
     std::filesystem::rename(temporary, path_, ec);
+#endif
     if (ec) {
         std::filesystem::remove(temporary);
         error = "cannot replace append-only log '" + path_ + "': " + ec.message();
